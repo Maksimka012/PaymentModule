@@ -7,10 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace API.Models;
 
 [Table("charges")]
-[Index("CreatedByUserId", Name = "fk_charges_created_by")]
-[Index("TariffId", Name = "fk_charges_tariff")]
-[Index("DueDate", Name = "idx_charges_due_date")]
-[Index("ResidentId", "PeriodStart", Name = "idx_charges_resident_period")]
+[Index("CreatedByUserId", Name = "idx_charges_created_by")]
+[Index("ResidentId", Name = "idx_charges_resident")]
+[Index("TariffId", Name = "idx_charges_tariff")]
 public partial class Charge
 {
     [Key]
@@ -36,7 +35,7 @@ public partial class Charge
     public DateOnly PeriodEnd { get; set; }
 
     /// <summary>
-    /// Кол-во суток (обязательно для заочников)
+    /// Кол-во суток (для заочников)
     /// </summary>
     [Column("days_count")]
     public ushort? DaysCount { get; set; }
@@ -49,10 +48,6 @@ public partial class Charge
     [Precision(10, 2)]
     public decimal UtilitiesAmount { get; set; }
 
-    [Column("total_amount")]
-    [Precision(10, 2)]
-    public decimal TotalAmount { get; set; }
-
     /// <summary>
     /// Срок оплаты
     /// </summary>
@@ -60,10 +55,11 @@ public partial class Charge
     public DateOnly DueDate { get; set; }
 
     /// <summary>
-    /// Кто сформировал начисление
+    /// id_user сотрудника, сформировавшего начисление
     /// </summary>
     [Column("created_by_user_id")]
-    public uint? CreatedByUserId { get; set; }
+    [StringLength(64)]
+    public string? CreatedByUserId { get; set; }
 
     [Column("created_at", TypeName = "timestamp")]
     public DateTime? CreatedAt { get; set; }

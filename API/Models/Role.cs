@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace API.Models;
 
 [Table("roles")]
-[Index("Code", Name = "code", IsUnique = true)]
+[Index("Code", Name = "uq_roles_code", IsUnique = true)]
 public partial class Role
 {
     [Key]
