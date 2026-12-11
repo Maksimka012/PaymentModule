@@ -19,8 +19,6 @@ public partial class DormitoryPaymentsContext : DbContext
 
     public virtual DbSet<Charge> Charges { get; set; }
 
-    public virtual DbSet<HousingQueue> HousingQueues { get; set; }
-
     public virtual DbSet<Payment> Payments { get; set; }
 
     public virtual DbSet<Resident> Residents { get; set; }
@@ -34,14 +32,9 @@ public partial class DormitoryPaymentsContext : DbContext
     public virtual DbSet<VResidentBalance> VResidentBalances { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-        if (!optionsBuilder.IsConfigured)
-        {
-            optionsBuilder.UseMySql(
-                "server=127.0.1.15;port=3306;database=dormitory_payments_db;user=root",
-                ServerVersion.Parse("8.0.43-mysql"));
-        }
-    }
+#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
+        => optionsBuilder.UseMySql("server=127.0.1.15;port=3306;database=dormitory_payments_db;user=root", Microsoft.EntityFrameworkCore.ServerVersion.Parse("8.0.43-mysql"));
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder
@@ -53,8 +46,8 @@ public partial class DormitoryPaymentsContext : DbContext
             entity.HasKey(e => e.Id).HasName("PRIMARY");
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
-            entity.Property(e => e.CreatedByUserId).HasComment("Кто сформировал начисление");
-            entity.Property(e => e.DaysCount).HasComment("Кол-во суток (обязательно для заочников)");
+            entity.Property(e => e.CreatedByUserId).HasComment("id_user сотрудника, сформировавшего начисление");
+            entity.Property(e => e.DaysCount).HasComment("Кол-во суток (для заочников)");
             entity.Property(e => e.DueDate).HasComment("Срок оплаты");
             entity.Property(e => e.PeriodEnd).HasComment("Конец периода (конец месяца или дата выезда)");
             entity.Property(e => e.PeriodStart).HasComment("Начало периода (1-е число месяца или дата заезда)");
@@ -72,43 +65,19 @@ public partial class DormitoryPaymentsContext : DbContext
                 .HasConstraintName("fk_charges_tariff");
         });
 
-        modelBuilder.Entity<HousingQueue>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.Property(e => e.DocsReady).HasComment("1 — есть паспорт, флюорография (<=10 мес.), фото 3х4");
-            entity.Property(e => e.ExternalStudentId).HasComment("ID из Общей базы студентов");
-            entity.Property(e => e.Gender).HasComment("Пол (для подселения в 3-местную комнату)");
-            entity.Property(e => e.IsNonresident)
-                .HasDefaultValueSql("'1'")
-                .HasComment("1 — иногородний (нет регистрации в г. Пермь)");
-            entity.Property(e => e.PriorityLevel)
-                .HasDefaultValueSql("'2'")
-                .HasComment("1 — льготники, 2 — общие очники, 3 — заочники/прочие");
-            entity.Property(e => e.Status).HasDefaultValueSql("'waiting'");
-            entity.Property(e => e.SubmittedAt)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
-                .HasComment("Дата и время подачи заявки");
-            entity.Property(e => e.TariffId).HasComment("Категория/льгота из таблицы tariffs");
-
-            entity.HasOne(d => d.Tariff).WithMany(p => p.HousingQueues)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("fk_queue_tariff");
-        });
-
         modelBuilder.Entity<Payment>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PRIMARY");
 
             entity.Property(e => e.ChargeId).HasComment("Необязательная привязка к конкретному начислению");
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
-            entity.Property(e => e.IsVerified).HasComment("1 — чек проверен бухгалтерией/заведующим");
-            entity.Property(e => e.PaidAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
-            entity.Property(e => e.PaymentMethod).HasDefaultValueSql("'online_bank'");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasComment("Дата и время регистрации оплаты");
+            entity.Property(e => e.IsVerified).HasComment("1 — чек проверен бухгалтерией");
             entity.Property(e => e.PaymentPurpose).HasComment("Назначение: Плата за общежитие за ФИО, группа...");
             entity.Property(e => e.ReceiptUrl).HasComment("Ссылка на фото/PDF чека");
             entity.Property(e => e.ServiceRecipient).HasComment("Графа Получатель услуги (ФИО студента)");
-            entity.Property(e => e.VerifiedByUserId).HasComment("Сотрудник, проверивший чек");
+            entity.Property(e => e.VerifiedByUserId).HasComment("id_user сотрудника, проверившего чек");
 
             entity.HasOne(d => d.Charge).WithMany(p => p.Payments)
                 .OnDelete(DeleteBehavior.SetNull)
@@ -129,11 +98,7 @@ public partial class DormitoryPaymentsContext : DbContext
 
             entity.Property(e => e.BenefitDoc).HasComment("Документ-основание льготы или приказ на старосту");
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
-            entity.Property(e => e.ExternalStudentId).HasComment("ID из Общей базы (NULL для не-студентов)");
-            entity.Property(e => e.ResidentType).HasDefaultValueSql("'full_time'");
-            entity.Property(e => e.RoomNumber).HasComment("Например: 102, 121, 305");
-            entity.Property(e => e.Status).HasDefaultValueSql("'active'");
-            entity.Property(e => e.StudentGroup).HasComment("Например: ХХ-ХХ-Х");
+            entity.Property(e => e.SyncedAt).HasComment("Дата последней синхронизации с внешним API");
             entity.Property(e => e.TariffId).HasComment("Текущая категория/тариф жильца");
 
             entity.HasOne(d => d.Tariff).WithMany(p => p.Residents)
@@ -154,16 +119,16 @@ public partial class DormitoryPaymentsContext : DbContext
             entity.HasKey(e => e.Id).HasName("PRIMARY");
 
             entity.Property(e => e.BillingUnit).HasDefaultValueSql("'month'");
-            entity.Property(e => e.RentAmount).HasComment("Плата за наём, руб.");
+            entity.Property(e => e.RentAmount).HasComment("Плата за наём / базовый тариф, руб.");
             entity.Property(e => e.ResidentType).HasComment("Очник / Заочник / Не студент");
-            entity.Property(e => e.TotalAmount).HasComment("Итого за период (месяц или сутки), руб.");
             entity.Property(e => e.UtilitiesAmount).HasComment("Плата за коммун. услуги, руб.");
         });
 
         modelBuilder.Entity<User>(entity =>
         {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
+            entity.HasKey(e => e.IdUser).HasName("PRIMARY");
 
+            entity.Property(e => e.IdUser).HasComment("ID пользователя из внешней БД/API (напр. stud_12, empl_4)");
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(e => e.IsActive).HasDefaultValueSql("'1'");
             entity.Property(e => e.ResidentId).HasComment("Заполнено только для роли student (связь с карточкой жильца)");
@@ -181,12 +146,8 @@ public partial class DormitoryPaymentsContext : DbContext
         {
             entity.ToView("v_resident_balances");
 
-            entity.Property(e => e.ExternalStudentId).HasComment("ID из Общей базы (NULL для не-студентов)");
-            entity.Property(e => e.ResidentId).HasDefaultValueSql("'0'");
-            entity.Property(e => e.ResidentType).HasDefaultValueSql("'full_time'");
-            entity.Property(e => e.RoomNumber).HasComment("Например: 102, 121, 305");
-            entity.Property(e => e.Status).HasDefaultValueSql("'active'");
-            entity.Property(e => e.StudentGroup).HasComment("Например: ХХ-ХХ-Х");
+            entity.Property(e => e.IdUser).HasComment("ID пользователя из внешней БД/API (напр. stud_12, empl_4)");
+            entity.Property(e => e.TariffId).HasComment("Текущая категория/тариф жильца");
         });
 
         OnModelCreatingPartial(modelBuilder);

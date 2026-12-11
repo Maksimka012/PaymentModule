@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 namespace API.Models;
 
 [Table("tariffs")]
-[Index("ResidentType", "ValidFrom", "ValidTo", Name = "idx_tariffs_type_dates")]
 public partial class Tariff
 {
     [Key]
@@ -28,7 +27,7 @@ public partial class Tariff
     public string BillingUnit { get; set; } = null!;
 
     /// <summary>
-    /// Плата за наём, руб.
+    /// Плата за наём / базовый тариф, руб.
     /// </summary>
     [Column("rent_amount")]
     [Precision(10, 2)]
@@ -40,16 +39,6 @@ public partial class Tariff
     [Column("utilities_amount")]
     [Precision(10, 2)]
     public decimal UtilitiesAmount { get; set; }
-
-    /// <summary>
-    /// Итого за период (месяц или сутки), руб.
-    /// </summary>
-    [Column("total_amount")]
-    [Precision(10, 2)]
-    public decimal TotalAmount { get; set; }
-
-    [Column("is_free")]
-    public bool IsFree { get; set; }
 
     [Column("valid_from")]
     public DateOnly ValidFrom { get; set; }
@@ -63,9 +52,6 @@ public partial class Tariff
 
     [InverseProperty("Tariff")]
     public virtual ICollection<Charge> Charges { get; set; } = new List<Charge>();
-
-    [InverseProperty("Tariff")]
-    public virtual ICollection<HousingQueue> HousingQueues { get; set; } = new List<HousingQueue>();
 
     [InverseProperty("Tariff")]
     public virtual ICollection<Resident> Residents { get; set; } = new List<Resident>();
