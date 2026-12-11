@@ -1,4 +1,3 @@
 <Solution>
   <Project Path="API/API.csproj" />
-  <Project Path="Client/Client.csproj" Id="8759f10d-1ab3-4661-b795-f1577c83a354" />
 </Solution>
