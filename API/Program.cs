@@ -14,6 +14,4 @@ app.MapGet("/api/health/db", async (DormitoryPaymentsContext db) => new
     tariffs = await db.Tariffs.CountAsync(),
     queue = await db.HousingQueues.CountAsync()
 });
-string Maksim;
-string Vlad;
 app.Run();
