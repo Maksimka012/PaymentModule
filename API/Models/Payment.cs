@@ -7,9 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace API.Models;
 
 [Table("payments")]
-[Index("ChargeId", Name = "fk_payments_charge")]
-[Index("VerifiedByUserId", Name = "fk_payments_verified_by")]
-[Index("ResidentId", "PaidAt", Name = "idx_payments_resident_date")]
+[Index("ChargeId", Name = "idx_payments_charge")]
+[Index("ResidentId", Name = "idx_payments_resident")]
+[Index("VerifiedByUserId", Name = "idx_payments_verified_by")]
 public partial class Payment
 {
     [Key]
@@ -28,12 +28,6 @@ public partial class Payment
     [Column("amount")]
     [Precision(10, 2)]
     public decimal Amount { get; set; }
-
-    [Column("paid_at", TypeName = "datetime")]
-    public DateTime PaidAt { get; set; }
-
-    [Column("payment_method", TypeName = "enum('bank_branch','online_bank','sber_qr')")]
-    public string PaymentMethod { get; set; } = null!;
 
     /// <summary>
     /// Графа Получатель услуги (ФИО студента)
@@ -61,17 +55,21 @@ public partial class Payment
     public string? ReceiptUrl { get; set; }
 
     /// <summary>
-    /// 1 — чек проверен бухгалтерией/заведующим
+    /// 1 — чек проверен бухгалтерией
     /// </summary>
     [Column("is_verified")]
     public bool IsVerified { get; set; }
 
     /// <summary>
-    /// Сотрудник, проверивший чек
+    /// id_user сотрудника, проверившего чек
     /// </summary>
     [Column("verified_by_user_id")]
-    public uint? VerifiedByUserId { get; set; }
+    [StringLength(64)]
+    public string? VerifiedByUserId { get; set; }
 
+    /// <summary>
+    /// Дата и время регистрации оплаты
+    /// </summary>
     [Column("created_at", TypeName = "timestamp")]
     public DateTime? CreatedAt { get; set; }
 

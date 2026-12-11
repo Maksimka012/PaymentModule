@@ -8,25 +8,16 @@ namespace API.Models;
 
 [Table("users")]
 [Index("RoleId", Name = "idx_users_role")]
-[Index("Login", Name = "login", IsUnique = true)]
 [Index("ResidentId", Name = "uq_users_resident", IsUnique = true)]
 public partial class User
 {
+    /// <summary>
+    /// ID пользователя из внешней БД/API (напр. stud_12, empl_4)
+    /// </summary>
     [Key]
-    [Column("id")]
-    public uint Id { get; set; }
-
-    [Column("login")]
+    [Column("id_user")]
     [StringLength(64)]
-    public string Login { get; set; } = null!;
-
-    [Column("password_hash")]
-    [StringLength(255)]
-    public string PasswordHash { get; set; } = null!;
-
-    [Column("full_name")]
-    [StringLength(255)]
-    public string FullName { get; set; } = null!;
+    public string IdUser { get; set; } = null!;
 
     [Column("role_id")]
     public uint RoleId { get; set; }
