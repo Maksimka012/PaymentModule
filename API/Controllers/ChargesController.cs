@@ -68,7 +68,7 @@ public class ChargesController : ControllerBase
                 c.ResidentId,
                 c.TariffId,
                 c.PeriodStart,
-                c.PeriodEnd,
+                c.PeriodEnd, 
                 c.DaysCount,
                 c.RentAmount,
                 c.UtilitiesAmount,
