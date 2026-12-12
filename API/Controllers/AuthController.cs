@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
@@ -59,7 +59,6 @@ public class AuthController : ControllerBase
 
         if (useMock)
         {
-            // Тестовый режим до подключения реального внешнего API
             externalUserId = dto.Login;
         }
         else
@@ -93,7 +92,6 @@ public class AuthController : ControllerBase
                     "Внешний API не вернул идентификатор пользователя (id_user / id).");
         }
 
-        // Ищем пользователя в нашей БД по внешнему id_user
         var user = await _db.Users
             .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.IdUser == externalUserId);
@@ -102,7 +100,6 @@ public class AuthController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden,
                 "Пользователь не зарегистрирован в модуле оплаты общежития или деактивирован.");
 
-        // Генерируем собственный JWT-токен модуля оплаты
         var jwt = _config.GetSection("Jwt");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

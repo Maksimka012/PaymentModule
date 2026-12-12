@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using API.Data;
 using API.DTOs;
 using API.Models;
@@ -11,6 +13,7 @@ namespace API.Controllers;
 /// Только подтвержденные чеки (isVerified = true) уменьшают долг в представлении v_resident_balances.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 [Produces("application/json")]
 public class PaymentsController : ControllerBase
@@ -22,6 +25,7 @@ public class PaymentsController : ControllerBase
     /// <summary>Получить список всех платежей (от новых к старым).</summary>
     /// <response code="200">Список платежей успешно получен.</response>
     [HttpGet]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll()
     {
@@ -49,9 +53,11 @@ public class PaymentsController : ControllerBase
     /// <param name="residentId">ID жильца.</param>
     /// <response code="200">Список платежей жильца возвращен.</response>
     [HttpGet("resident/{residentId:int}")]
+    [Authorize(Roles = "admin,accountant,student")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByResident(uint residentId)
     {
+        if (IsForbiddenForStudent(residentId)) return Forbid();
         var list = await _db.Payments
             .Where(p => p.ResidentId == residentId)
             .OrderByDescending(p => p.CreatedAt)
@@ -63,6 +69,7 @@ public class PaymentsController : ControllerBase
     /// <remarks>Сортировка от самых старых к новым, чтобы бухгалтер обрабатывал чеки по порядку поступления.</remarks>
     /// <response code="200">Список чеков, ожидающих проверки.</response>
     [HttpGet("unverified")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetUnverified()
     {
@@ -91,10 +98,12 @@ public class PaymentsController : ControllerBase
     /// <response code="201">Чек зарегистрирован и отправлен на проверку.</response>
     /// <response code="400">Некорректная сумма или данные чека.</response>
     [HttpPost]
+    [Authorize(Roles = "admin,accountant,student")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create(PaymentCreateDto dto)
     {
+        if (IsForbiddenForStudent(dto.ResidentId)) return Forbid();
         var payment = new Payment
         {
             ResidentId = dto.ResidentId,
@@ -126,6 +135,7 @@ public class PaymentsController : ControllerBase
     /// <response code="200">Статус проверки чека обновлен.</response>
     /// <response code="404">Платеж не найден.</response>
     [HttpPatch("{id:long}/verify")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Verify(ulong id, PaymentVerifyDto dto)
@@ -145,6 +155,7 @@ public class PaymentsController : ControllerBase
     /// <response code="204">Платеж удален.</response>
     /// <response code="404">Платеж не найден.</response>
     [HttpDelete("{id:long}")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(ulong id)
@@ -154,5 +165,12 @@ public class PaymentsController : ControllerBase
         _db.Payments.Remove(payment);
         await _db.SaveChangesAsync();
         return NoContent();
+    }
+
+    private bool IsForbiddenForStudent(uint targetResidentId)
+    {
+        if (!User.IsInRole("student")) return false;
+        var claimVal = User.FindFirstValue("resident_id");
+        return !uint.TryParse(claimVal, out var myResidentId) || myResidentId != targetResidentId;
     }
 }

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using API.Data;
 using API.DTOs;
 using API.Models;
@@ -10,6 +11,7 @@ namespace API.Controllers;
 /// Управление справочником тарифов и льготных категорий проживания (13 базовых тарифов техникума).
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 [Produces("application/json")]
 public class TariffsController : ControllerBase
@@ -93,6 +95,7 @@ public class TariffsController : ControllerBase
     /// <response code="201">Тариф успешно создан.</response>
     /// <response code="400">Некорректные данные тарифа.</response>
     [HttpPost]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create(TariffCreateUpdateDto dto)
@@ -119,6 +122,7 @@ public class TariffsController : ControllerBase
     /// <response code="204">Тариф успешно обновлен.</response>
     /// <response code="404">Тариф не найден.</response>
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Update(uint id, TariffCreateUpdateDto dto)
@@ -145,6 +149,7 @@ public class TariffsController : ControllerBase
     /// <response code="404">Тариф не найден.</response>
     /// <response code="409">Удаление невозможно: тариф используется в таблицах residents или charges (ON DELETE RESTRICT).</response>
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

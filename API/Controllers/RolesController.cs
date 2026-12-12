@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using API.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,7 @@ namespace API.Controllers;
 /// Справочник ролей доступа в модуле оплаты (1 — Администратор, 3 — Бухгалтер, 5 — Студент).
 /// </summary>
 [ApiController]
+[Authorize(Roles = "admin,accountant")]
 [Route("api/[controller]")]
 [Produces("application/json")]
 public class RolesController : ControllerBase

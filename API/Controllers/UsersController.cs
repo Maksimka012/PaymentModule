@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using API.Data;
 using API.DTOs;
 using API.Models;
@@ -12,6 +13,7 @@ namespace API.Controllers;
 /// Логин, пароль и ФИО хранятся во внешнем API — здесь хранится только внешний id_user (stud_12, empl_4).
 /// </summary>
 [ApiController]
+[Authorize(Roles = "admin")]
 [Route("api/[controller]")]
 [Produces("application/json")]
 public class UsersController : ControllerBase
@@ -29,6 +31,7 @@ public class UsersController : ControllerBase
         _config = config;
         _httpClientFactory = httpClientFactory;
     }
+
     /// <summary>Получить список всех пользователей, зарегистрированных в модуле оплаты.</summary>
     /// <response code="200">Список пользователей с их ролями и привязкой к жильцам.</response>
     [HttpGet]
@@ -147,21 +150,27 @@ public class UsersController : ControllerBase
         await _db.SaveChangesAsync();
         return NoContent();
     }
+
     /// <summary>Результат синхронизации таблицы users с внешним API.</summary>
     public record UsersSyncResultDto(int TotalReceived, int Added, int Skipped, List<string> AddedUserIds);
 
     private record ExternalUserItem(string IdUser, string? RoleCode);
 
-    /// <summary>Синхронизировать список пользователей (id_user) из внешнего API в локальную таблицу users.</summary>
+    /// <summary>Синхронизировать список пользователей (id_user) из внешнего API в локальную таблицу users (только admin).</summary>
     /// <remarks>
     /// Запрашивает пользователей по адресу ExternalAuth:UsersEndpoint (в тестовом режиме UseMockMode = true
     /// использует демонстрационный набор записей). Уже существующие id_user пропускаются, новые добавляются
     /// с ролью student (5), accountant (3) или admin (1).
     /// </remarks>
     /// <response code="200">Синхронизация выполнена, возвращена статистика.</response>
+    /// <response code="401">Требуется JWT-токен.</response>
+    /// <response code="403">Доступ разрешен только роли admin.</response>
     /// <response code="503">Внешний API недоступен.</response>
     [HttpPost("sync")]
+    [Authorize(Roles = "admin")]
     [ProducesResponseType(typeof(UsersSyncResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> SyncFromExternalApi()
     {
@@ -170,13 +179,12 @@ public class UsersController : ControllerBase
 
         if (useMock)
         {
-            // Тестовые данные, имитирующие ответ внешнего API
             externalUsers.AddRange(new[]
             {
-            new ExternalUserItem("stud_101", "student"),
-            new ExternalUserItem("stud_102", "student"),
-            new ExternalUserItem("empl_10", "accountant")
-        });
+                new ExternalUserItem("stud_101", "student"),
+                new ExternalUserItem("stud_102", "student"),
+                new ExternalUserItem("empl_10", "accountant")
+            });
         }
         else
         {
@@ -213,7 +221,6 @@ public class UsersController : ControllerBase
             }
         }
 
-        // Загружаем роли из нашей БД (code -> id) и уже существующие id_user
         var rolesByCode = await _db.Roles.ToDictionaryAsync(r => r.Code.ToLower(), r => r.Id);
         uint defaultRoleId = rolesByCode.GetValueOrDefault("student", 5u);
 

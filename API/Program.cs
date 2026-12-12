@@ -55,7 +55,9 @@ builder.Services.AddSwaggerGen(c =>
         Title = "Dormitory Payments API",
         Version = "v1",
         Description = "REST API модуля учета оплаты проживания в студенческом общежитии "
-                    + "КГАПОУ «Пермский авиационный техникум им. А.Д. Швецова»."
+                    + "КГАПОУ «Пермский авиационный техникум им. А.Д. Швецова». "
+                    + "Поддерживает JWT-авторизацию с разграничением прав (admin, accountant, student), "
+                    + "13 тарифов, выставление нескольких счетов за один месяц, проверку чеков и расчет баланса."
     });
 
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -103,7 +105,8 @@ app.MapGet("/api/health/db", async (DormitoryPaymentsContext db) => new HealthDb
     await db.Tariffs.CountAsync(),
     await db.Residents.CountAsync()))
 .WithTags("Health")
-.WithSummary("Проверка подключения API к базе данных MySQL");
+.WithSummary("Проверка подключения API к базе данных MySQL")
+.WithDescription("Возвращает количество записей в таблицах roles, tariffs и residents.");
 
 app.MapControllers();
 app.Run();

@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using API.Data;
 using API.DTOs;
 using API.Models;
@@ -11,6 +13,7 @@ namespace API.Controllers;
 /// Поддерживает дробное выставление 2+ счетов в один месяц с разными тарифами (например, полмесяца по льготе и полмесяца без).
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 [Produces("application/json")]
 public class ChargesController : ControllerBase
@@ -22,6 +25,7 @@ public class ChargesController : ControllerBase
     /// <summary>Получить все начисления по общежитию (с вычисляемой итоговой суммой totalAmount).</summary>
     /// <response code="200">Список начислений отсортирован от новых к старым.</response>
     [HttpGet]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll()
     {
@@ -50,9 +54,11 @@ public class ChargesController : ControllerBase
     /// <param name="residentId">ID жильца из таблицы residents.</param>
     /// <response code="200">Список начислений жильца возвращен.</response>
     [HttpGet("resident/{residentId:int}")]
+    [Authorize(Roles = "admin,accountant,student")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByResident(uint residentId)
     {
+        if (IsForbiddenForStudent(residentId)) return Forbid();
         var list = await _db.Charges
             .Where(c => c.ResidentId == residentId)
             .OrderByDescending(c => c.PeriodStart)
@@ -100,6 +106,7 @@ public class ChargesController : ControllerBase
     /// <response code="404">Указанный тариф не найден.</response>
     /// <response code="409">На пересекающиеся даты этому жильцу уже выставлен счет.</response>
     [HttpPost]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -173,6 +180,7 @@ public class ChargesController : ControllerBase
     /// <response code="204">Начисление удалено.</response>
     /// <response code="404">Начисление не найдено.</response>
     [HttpDelete("{id:long}")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(ulong id)
@@ -182,5 +190,12 @@ public class ChargesController : ControllerBase
         _db.Charges.Remove(entity);
         await _db.SaveChangesAsync();
         return NoContent();
+    }
+
+    private bool IsForbiddenForStudent(uint targetResidentId)
+    {
+        if (!User.IsInRole("student")) return false;
+        var claimVal = User.FindFirstValue("resident_id");
+        return !uint.TryParse(claimVal, out var myResidentId) || myResidentId != targetResidentId;
     }
 }

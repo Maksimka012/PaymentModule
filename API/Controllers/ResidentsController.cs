@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using API.Data;
 using API.DTOs;
 using API.Models;
@@ -11,6 +13,7 @@ namespace API.Controllers;
 /// Персональные данные (ФИО, группа, комната, телефон) подтягиваются клиентским приложением из внешнего API по id_user.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 [Produces("application/json")]
 public class ResidentsController : ControllerBase
@@ -22,6 +25,7 @@ public class ResidentsController : ControllerBase
     /// <summary>Получить список всех карточек жильцов с их текущими тарифами.</summary>
     /// <response code="200">Список карточек жильцов успешно получен.</response>
     [HttpGet]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll()
     {
@@ -46,10 +50,12 @@ public class ResidentsController : ControllerBase
     /// <response code="200">Карточка жильца найдена.</response>
     /// <response code="404">Жилец не найден.</response>
     [HttpGet("{id:int}")]
+    [Authorize(Roles = "admin,accountant,student")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(uint id)
     {
+        if (IsForbiddenForStudent(id)) return Forbid();
         var item = await _db.Residents
             .Include(r => r.Tariff)
             .Where(r => r.Id == id)
@@ -76,10 +82,12 @@ public class ResidentsController : ControllerBase
     /// <response code="200">Актуальный баланс жильца возвращен.</response>
     /// <response code="404">Жилец не найден.</response>
     [HttpGet("{id:int}/balance")]
+    [Authorize(Roles = "admin,accountant,student")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetBalance(uint id)
     {
+        if (IsForbiddenForStudent(id)) return Forbid();
         var balance = await _db.VResidentBalances
             .FirstOrDefaultAsync(b => b.ResidentId == id);
         return balance is null ? NotFound($"Баланс для жильца ID {id} не найден.") : Ok(balance);
@@ -89,6 +97,7 @@ public class ResidentsController : ControllerBase
     /// <remarks>Используется бухгалтером для контроля задолженностей и формирования отчетов.</remarks>
     /// <response code="200">Список должников успешно получен.</response>
     [HttpGet("debtors")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetDebtors()
     {
@@ -102,6 +111,7 @@ public class ResidentsController : ControllerBase
     /// <summary>Создать финансовую карточку жильца (назначить тариф и льготный документ).</summary>
     /// <response code="201">Карточка жильца создана.</response>
     [HttpPost]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     public async Task<IActionResult> Create(ResidentCreateUpdateDto dto)
     {
@@ -122,6 +132,7 @@ public class ResidentsController : ControllerBase
     /// <response code="204">Карточка обновлена.</response>
     /// <response code="404">Жилец не найден.</response>
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Update(uint id, ResidentCreateUpdateDto dto)
@@ -143,6 +154,7 @@ public class ResidentsController : ControllerBase
     /// <response code="404">Жилец не найден.</response>
     /// <response code="409">Удаление запрещено: у жильца есть история начислений или оплат.</response>
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "admin,accountant")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -160,5 +172,12 @@ public class ResidentsController : ControllerBase
         {
             return Conflict("Нельзя удалить жильца: есть связанные начисления или платежи.");
         }
+    }
+
+    private bool IsForbiddenForStudent(uint targetResidentId)
+    {
+        if (!User.IsInRole("student")) return false;
+        var claimVal = User.FindFirstValue("resident_id");
+        return !uint.TryParse(claimVal, out var myResidentId) || myResidentId != targetResidentId;
     }
 }
