@@ -34,16 +34,18 @@ public class AuthController : ControllerBase
     /// <summary>Учетные данные для входа (проверяются во внешнем API).</summary>
     public record LoginRequestDto(string Login, string Password);
 
-    /// <summary>Ответ при успешном входе: JWT-токен и права пользователя в модуле оплаты.</summary>
-    public record LoginResponseDto(string Token, DateTime ExpiresAt, string IdUser, string Role, uint? ResidentId);
+    /// <summary>Ответ при успешном входе: JWT-токен, роль и профиль из внешнего API.</summary>
+    public record LoginResponseDto(
+        string Token,
+        DateTime ExpiresAt,
+        string IdUser,
+        string Role,
+        uint? ResidentId,
+        string? FullName,
+        string? Position
+    );
 
     /// <summary>Войти в систему и получить JWT-токен.</summary>
-    /// <remarks>
-    /// Логин и пароль отправляются во внешний API. При успешной проверке внешний API возвращает id_user,
-    /// по которому модуль оплаты определяет роль (admin / accountant / student) и resident_id, после чего выпускает JWT.
-    ///
-    /// В тестовом режиме (ExternalAuth:UseMockMode = true) передайте существующий id_user в поле login (например, "empl_4" или "stud_12").
-    /// </remarks>
     /// <response code="200">Успешный вход, возвращен JWT-токен.</response>
     /// <response code="401">Неверный логин или пароль во внешнем API.</response>
     /// <response code="403">Пользователь не зарегистрирован в модуле оплаты или отключен (is_active = 0).</response>
@@ -55,6 +57,9 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Login(LoginRequestDto dto)
     {
         string? externalUserId;
+        string? fullName = null;
+        string? position = null;
+
         var useMock = _config.GetValue<bool>("ExternalAuth:UseMockMode");
 
         if (useMock)
@@ -64,7 +69,7 @@ public class AuthController : ControllerBase
         else
         {
             var client = _httpClientFactory.CreateClient("ExternalAuth");
-            var loginEndpoint = _config["ExternalAuth:LoginEndpoint"] ?? "/api/auth/login";
+            var loginEndpoint = _config["ExternalAuth:LoginEndpoint"] ?? "/api/integration/employee";
 
             HttpResponseMessage response;
             try
@@ -85,11 +90,19 @@ public class AuthController : ControllerBase
                 return Unauthorized("Неверный логин или пароль.");
 
             using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
-            externalUserId = ExtractExternalId(doc.RootElement);
+            var root = doc.RootElement;
 
-            if (string.IsNullOrWhiteSpace(externalUserId))
+            var rawEmployeeId = ReadJsonString(root, "employeeId", "employee_id", "userId", "id");
+            if (string.IsNullOrWhiteSpace(rawEmployeeId))
                 return StatusCode(StatusCodes.Status502BadGateway,
-                    "Внешний API не вернул идентификатор пользователя (id_user / id).");
+                    "Внешний API не вернул идентификатор сотрудника (employeeId).");
+
+            externalUserId = rawEmployeeId.StartsWith("empl_", StringComparison.OrdinalIgnoreCase)
+                ? rawEmployeeId
+                : $"empl_{rawEmployeeId}";
+
+            fullName = ReadJsonString(root, "fullName", "full_name");
+            position = ReadJsonString(root, "position");
         }
 
         var user = await _db.Users
@@ -98,7 +111,7 @@ public class AuthController : ControllerBase
 
         if (user is null || user.IsActive != true)
             return StatusCode(StatusCodes.Status403Forbidden,
-                "Пользователь не зарегистрирован в модуле оплаты общежития или деактивирован.");
+                $"Пользователь '{externalUserId}' не зарегистрирован в модуле оплаты общежития или деактивирован.");
 
         var jwt = _config.GetSection("Jwt");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
@@ -114,6 +127,10 @@ public class AuthController : ControllerBase
 
         if (user.ResidentId.HasValue)
             claims.Add(new Claim("resident_id", user.ResidentId.Value.ToString()));
+        if (!string.IsNullOrWhiteSpace(fullName))
+            claims.Add(new Claim("full_name", fullName));
+        if (!string.IsNullOrWhiteSpace(position))
+            claims.Add(new Claim("position", position));
 
         var token = new JwtSecurityToken(
             issuer: jwt["Issuer"],
@@ -124,7 +141,8 @@ public class AuthController : ControllerBase
         );
 
         var tokenString = new JwtSecurityTokenHandler().WriteToken(token);
-        return Ok(new LoginResponseDto(tokenString, expires, user.IdUser, user.Role.Code, user.ResidentId));
+        return Ok(new LoginResponseDto(
+            tokenString, expires, user.IdUser, user.Role.Code, user.ResidentId, fullName, position));
     }
 
     /// <summary>Проверить текущий JWT-токен и получить данные авторизованного пользователя.</summary>
@@ -140,16 +158,18 @@ public class AuthController : ControllerBase
         {
             IdUser = User.FindFirstValue(ClaimTypes.NameIdentifier),
             Role = User.FindFirstValue(ClaimTypes.Role),
-            ResidentId = User.FindFirstValue("resident_id")
+            ResidentId = User.FindFirstValue("resident_id"),
+            FullName = User.FindFirstValue("full_name"),
+            Position = User.FindFirstValue("position")
         });
     }
 
-    private static string? ExtractExternalId(JsonElement root)
+    private static string? ReadJsonString(JsonElement element, params string[] names)
     {
-        foreach (var prop in new[] { "id_user", "idUser", "id" })
+        foreach (var name in names)
         {
-            if (root.TryGetProperty(prop, out var val))
-                return val.ValueKind == JsonValueKind.String ? val.GetString() : val.ToString();
+            if (element.TryGetProperty(name, out var prop) && prop.ValueKind != JsonValueKind.Null)
+                return prop.ValueKind == JsonValueKind.String ? prop.GetString() : prop.ToString();
         }
         return null;
     }
